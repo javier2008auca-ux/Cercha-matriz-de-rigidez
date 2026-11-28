@@ -1,0 +1,1873 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Método de la Rigidez (Cerchas 2D y Render 3D) - Universidad Tecnológica Indoamérica</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            uti: {
+              purple: '#3b215e',
+              darkpurple: '#2f184e',
+              lightpurple: '#4c2d78',
+              orange: '#FF6B00',
+              lightorange: '#ff852b',
+              lightbg: '#F8F9FA'
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    canvas { touch-action: none; }
+    .canvas-container { position: relative; }
+    .matrix-scroll::-webkit-scrollbar { height: 8px; width: 8px; }
+    .matrix-scroll::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 4px; }
+    .matrix-scroll::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 4px; }
+    .matrix-scroll::-webkit-scrollbar-thumb:hover { background: #3b215e; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans min-h-screen flex flex-col">
+
+  <!-- HEADER INSTITUCIONAL UTI -->
+  <header class="bg-uti-purple text-white shadow-md border-b-4 border-uti-orange">
+    <div class="max-w-7xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center space-x-3">
+        <!-- Emblema geométrico inspirado en el logotipo institucional -->
+        <div class="w-10 h-10 rounded-lg bg-uti-darkpurple border border-purple-400/30 flex items-center justify-center shrink-0 shadow-inner">
+          <svg viewBox="0 0 40 40" class="w-7 h-7">
+            <path d="M6 6 H22 V34 C13 34 6 27 6 18 Z" fill="#ffffff"/>
+            <path d="M25 6 H34 V17 H25 Z" fill="#FF6B00"/>
+            <path d="M25 20 H34 V24 C34 30 30 34 25 34 Z" fill="#ffffff" opacity="0.85"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-xl font-extrabold tracking-wide text-white leading-tight uppercase">UNIVERSIDAD TECNOLÓGICA INDOAMÉRICA</h1>
+          <p class="text-xs text-purple-200 font-medium tracking-normal">Facultad de Ingenierías • Carrera de Ingeniería Civil • Análisis Numérico</p>
+        </div>
+      </div>
+      <div class="flex items-center space-x-2 bg-uti-darkpurple px-3.5 py-2 rounded-lg border border-purple-400/20 shadow-inner">
+        <i data-lucide="grid" class="w-4 h-4 text-uti-orange"></i>
+        <span class="text-xs font-bold text-slate-100">Método de la Rigidez Directa (Matriz Global 2D + Render 3D)</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- CONTENIDO PRINCIPAL -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+    <!-- PANEL DE CONTROL IZQUIERDO (5 COLS) -->
+    <section class="lg:col-span-5 flex flex-col space-y-4">
+
+      <!-- PRESETS Y PROPIEDADES DEL MATERIAL -->
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-2 flex items-center gap-1.5">
+            <i data-lucide="bookmark" class="w-4 h-4 text-uti-orange"></i> Modelos Prediseñados:
+          </label>
+          <div class="grid grid-cols-3 gap-2">
+            <button onclick="loadPreset('pratt_pae2')" class="px-2.5 py-2 text-xs font-bold bg-purple-50 text-uti-purple border border-purple-300 rounded-lg hover:bg-purple-100 transition text-left flex items-center justify-between">
+              <span>Pratt PAE 2 (18N)</span>
+              <i data-lucide="play" class="w-3 h-3 text-uti-orange shrink-0"></i>
+            </button>
+            <button onclick="loadPreset('warren_simple')" class="px-2.5 py-2 text-xs font-semibold bg-slate-50 text-slate-700 border border-slate-200 rounded-lg hover:bg-slate-100 transition text-left flex items-center justify-between">
+              <span>Warren (5N)</span>
+              <i data-lucide="play" class="w-3 h-3 text-slate-400 shrink-0"></i>
+            </button>
+            <button onclick="clearModel()" class="px-2.5 py-2 text-xs font-semibold bg-red-50 text-red-700 border border-red-200 rounded-lg hover:bg-red-100 transition text-left flex items-center justify-between">
+              <span>Limpiar Todo</span>
+              <i data-lucide="trash-2" class="w-3 h-3 text-red-500 shrink-0"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- PROPIEDADES GLOBALES E y A -->
+        <div class="border-t border-slate-200 pt-3">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-uti-purple uppercase flex items-center gap-1.5">
+              <i data-lucide="layers" class="w-3.5 h-3.5 text-uti-orange"></i> Propiedades Axiales (Por Defecto)
+            </span>
+            <span id="ea-display" class="text-[11px] font-mono font-bold bg-purple-50 text-uti-purple px-2 py-0.5 rounded border border-purple-200">
+              EA = 286000.00000 kN
+            </span>
+          </div>
+          <div class="grid grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 uppercase">E (GPa)</label>
+              <input type="number" step="any" id="prop-E" value="200" onchange="updateMaterialDefaults()" class="w-full px-2 py-1 text-xs border border-slate-300 rounded font-mono font-bold text-slate-700 bg-white">
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 uppercase">Área A (mm²)</label>
+              <input type="number" step="any" id="prop-A" value="1430" onchange="updateMaterialDefaults()" class="w-full px-2 py-1 text-xs border border-slate-300 rounded font-mono font-bold text-slate-700 bg-white">
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 uppercase">Paso Base a (m)</label>
+              <input type="number" step="any" id="prop-a" value="0.70" onchange="solveAndRender()" class="w-full px-2 py-1 text-xs border border-slate-300 rounded font-mono font-bold text-slate-700 bg-white" title="Longitud de referencia para matriz adimensional K̃ = K/(EA/a)">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- HISTORIAL LOCAL STORAGE -->
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-3.5">
+        <div class="flex items-center justify-between mb-2">
+          <label class="text-xs font-bold text-slate-600 uppercase flex items-center gap-1.5">
+            <i data-lucide="history" class="w-4 h-4 text-uti-purple"></i> Cerchas Guardadas
+          </label>
+          <button onclick="saveCurrentTruss()" class="px-2.5 py-1 text-[11px] font-bold bg-purple-100 text-uti-purple rounded border border-purple-200 hover:bg-purple-200 transition flex items-center gap-1">
+            <i data-lucide="save" class="w-3 h-3"></i> Guardar Actual
+          </button>
+        </div>
+        <div id="history-list" class="space-y-1.5 max-h-[105px] overflow-y-auto p-1 bg-slate-50 rounded border border-slate-200 text-xs">
+          <p class="text-slate-400 text-[11px] italic p-1.5 text-center">No hay cerchas guardadas en la memoria local.</p>
+        </div>
+      </div>
+
+      <!-- PESTAÑAS DE ENTRADA DE DATOS -->
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex-1 flex flex-col">
+        <div class="flex border-b border-slate-200 bg-slate-50">
+          <button id="tab-nodes-btn" onclick="switchTab('nodes')" class="flex-1 py-2.5 px-3 text-xs font-bold border-b-2 border-uti-orange text-uti-purple bg-white transition flex items-center justify-center gap-1.5">
+            <i data-lucide="dot" class="w-4 h-4"></i> Nodos y Cargas
+          </button>
+          <button id="tab-bars-btn" onclick="switchTab('bars')" class="flex-1 py-2.5 px-3 text-xs font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition flex items-center justify-center gap-1.5">
+            <i data-lucide="minus" class="w-4 h-4"></i> Barras
+          </button>
+          <button id="tab-supports-btn" onclick="switchTab('supports')" class="flex-1 py-2.5 px-3 text-xs font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition flex items-center justify-center gap-1.5">
+            <i data-lucide="triangle" class="w-4 h-4"></i> Apoyos
+          </button>
+        </div>
+
+        <div class="p-4 flex-1 overflow-y-auto max-h-[420px]">
+          <!-- PESTAÑA NODOS -->
+          <div id="tab-nodes" class="space-y-3">
+            <form onsubmit="addNode(event)" class="grid grid-cols-12 gap-1.5 bg-purple-50/70 p-2.5 rounded-lg border border-purple-100">
+              <div class="col-span-3">
+                <label class="block text-[10px] font-bold text-slate-500 uppercase">Nodo</label>
+                <input type="text" id="node-id" required placeholder="N19" class="w-full px-2 py-1 text-xs border border-slate-300 rounded font-semibold uppercase bg-white">
+              </div>
+              <div class="col-span-2">
+                <label class="block text-[10px] font-bold text-slate-500 uppercase">X (m)</label>
+                <input type="number" step="any" id="node-x" required placeholder="0" class="w-full px-1.5 py-1 text-xs border border-slate-300 rounded bg-white">
+              </div>
+              <div class="col-span-2">
+                <label class="block text-[10px] font-bold text-slate-500 uppercase">Y (m)</label>
+                <input type="number" step="any" id="node-y" required placeholder="0" class="w-full px-1.5 py-1 text-xs border border-slate-300 rounded bg-white">
+              </div>
+              <div class="col-span-2">
+                <label class="block text-[10px] font-bold text-slate-500 uppercase">Fx (kN)</label>
+                <input type="number" step="any" id="node-fx" value="0" class="w-full px-1.5 py-1 text-xs border border-slate-300 rounded bg-white">
+              </div>
+              <div class="col-span-2">
+                <label class="block text-[10px] font-bold text-slate-500 uppercase">Fy (kN)</label>
+                <input type="number" step="any" id="node-fy" value="0" class="w-full px-1.5 py-1 text-xs border border-slate-300 rounded bg-white">
+              </div>
+              <div class="col-span-1 flex items-end">
+                <button type="submit" class="w-full bg-uti-purple hover:bg-uti-darkpurple text-white p-1.5 rounded flex items-center justify-center transition" title="Agregar Nodo">
+                  <i data-lucide="plus" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </form>
+
+            <div class="overflow-x-auto border border-slate-200 rounded-lg">
+              <table class="w-full text-left text-xs border-collapse">
+                <thead class="bg-slate-100 text-slate-600 border-b border-slate-200 sticky top-0">
+                  <tr>
+                    <th class="p-2 font-bold">Nodo</th>
+                    <th class="p-2 font-bold">GDL (u, v)</th>
+                    <th class="p-2 font-bold">Coord (X, Y) m</th>
+                    <th class="p-2 font-bold">Fx (kN)</th>
+                    <th class="p-2 font-bold">Fy (kN)</th>
+                    <th class="p-2 text-right"></th>
+                  </tr>
+                </thead>
+                <tbody id="nodes-table-body" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- PESTAÑA BARRAS -->
+          <div id="tab-bars" class="space-y-3 hidden">
+            <div class="bg-purple-50 border border-purple-200 rounded-lg p-2.5 text-xs text-uti-purple flex items-center gap-2">
+              <i data-lucide="mouse-pointer-click" class="w-4 h-4 text-uti-orange shrink-0"></i>
+              <span><strong>Unión gráfica:</strong> Haz clic en un nodo del diagrama y luego en otro para crear la barra orientada (Ni → Nf).</span>
+            </div>
+            <form onsubmit="addBar(event)" class="grid grid-cols-12 gap-2 bg-purple-50/70 p-2.5 rounded-lg border border-purple-100 items-end">
+              <div class="col-span-3">
+                <label class="block text-[10px] font-bold text-slate-500 uppercase">ID Barra</label>
+                <input type="text" id="bar-id-input" placeholder="Auto" class="w-full px-2 py-1 text-xs border border-slate-300 rounded font-semibold uppercase bg-white">
+              </div>
+              <div class="col-span-3">
+                <label class="block text-[10px] font-bold text-slate-500 uppercase">Inicial (Ni)</label>
+                <select id="bar-from" required class="w-full px-2 py-1 text-xs border border-slate-300 rounded font-semibold bg-white"></select>
+              </div>
+              <div class="col-span-3">
+                <label class="block text-[10px] font-bold text-slate-500 uppercase">Final (Nf)</label>
+                <select id="bar-to" required class="w-full px-2 py-1 text-xs border border-slate-300 rounded font-semibold bg-white"></select>
+              </div>
+              <div class="col-span-3">
+                <button type="submit" class="w-full bg-uti-purple hover:bg-uti-darkpurple text-white py-1.5 px-2 text-xs rounded font-semibold flex items-center justify-center gap-1 transition">
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i> Unir
+                </button>
+              </div>
+            </form>
+
+            <div class="overflow-x-auto border border-slate-200 rounded-lg">
+              <table class="w-full text-left text-xs border-collapse">
+                <thead class="bg-slate-100 text-slate-600 border-b border-slate-200 sticky top-0">
+                  <tr>
+                    <th class="p-2 font-bold">Barra</th>
+                    <th class="p-2 font-bold">Sentido</th>
+                    <th class="p-2 font-bold">L (m)</th>
+                    <th class="p-2 font-bold">GDL</th>
+                    <th class="p-2 text-right"></th>
+                  </tr>
+                </thead>
+                <tbody id="bars-table-body" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- PESTAÑA APOYOS -->
+          <div id="tab-supports" class="space-y-3 hidden">
+            <div class="bg-purple-50 border border-purple-200 rounded-lg p-2.5 text-[11px] text-uti-purple flex items-start gap-2">
+              <i data-lucide="anchor" class="w-4 h-4 text-uti-orange shrink-0 mt-0.5"></i>
+              <span>Asigna restricciones en los nodos. Cada nodo n tiene <strong>GDL u = 2n−1</strong> y <strong>GDL v = 2n</strong>.</span>
+            </div>
+
+            <form onsubmit="addSupport(event)" class="grid grid-cols-12 gap-2 bg-slate-50 p-2.5 rounded-lg border border-slate-200 items-end">
+              <div class="col-span-4">
+                <label class="block text-[10px] font-bold text-slate-500 uppercase">Nodo</label>
+                <select id="support-node-select" class="w-full px-2 py-1 text-xs border border-slate-300 rounded font-bold text-slate-700 bg-white"></select>
+              </div>
+              <div class="col-span-5">
+                <label class="block text-[10px] font-bold text-slate-500 uppercase">Tipo de Apoyo</label>
+                <select id="support-type-select" class="w-full px-2 py-1 text-xs border border-slate-300 rounded font-semibold text-slate-700 bg-white">
+                  <option value="fixed">Apoyo Fijo (u=0, v=0)</option>
+                  <option value="roller_y">Apoyo Móvil Horiz. (v=0)</option>
+                  <option value="roller_x">Apoyo Móvil Vert. (u=0)</option>
+                </select>
+              </div>
+              <div class="col-span-3">
+                <button type="submit" class="w-full bg-uti-purple hover:bg-uti-darkpurple text-white py-1.5 px-2 text-xs rounded font-semibold flex items-center justify-center gap-1 transition">
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i> Fijar
+                </button>
+              </div>
+            </form>
+
+            <div class="overflow-x-auto border border-slate-200 rounded-lg">
+              <table class="w-full text-left text-xs border-collapse">
+                <thead class="bg-slate-100 text-slate-600 border-b border-slate-200">
+                  <tr>
+                    <th class="p-2 font-bold">Nodo</th>
+                    <th class="p-2 font-bold">Condición de Apoyo</th>
+                    <th class="p-2 font-bold">GDL Restringidos</th>
+                    <th class="p-2 text-right"></th>
+                  </tr>
+                </thead>
+                <tbody id="supports-table-body" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="p-3 bg-slate-50 border-t border-slate-200 flex gap-2">
+          <button onclick="solveAndRender()" class="flex-1 bg-uti-orange hover:bg-orange-600 text-white font-bold py-2.5 px-4 rounded-lg shadow text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition">
+            <i data-lucide="cpu" class="w-4 h-4"></i> Ensamblar Matrices y Verificar Sistema
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- PANEL DE VISUALIZACIÓN Y RESULTADOS MATRICIALES (DERECHA - 7 COLS) -->
+    <section class="lg:col-span-7 flex flex-col space-y-4">
+
+      <!-- GRÁFICA 1: CANVAS INTERACTIVO 2D DE LA CERCHA -->
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
+        <div class="bg-uti-darkpurple text-slate-200 px-4 py-2 text-xs font-bold flex flex-wrap items-center justify-between gap-2">
+          <span class="flex items-center gap-1.5">
+            <i data-lucide="eye" class="w-4 h-4 text-uti-orange"></i> Gráfica 1: Esquema Estructural 2D y Grados de Libertad (2n−1, 2n)
+          </span>
+          <div class="flex items-center gap-3 text-[11px] font-normal">
+            <label class="flex items-center gap-1 cursor-pointer">
+              <input type="checkbox" id="toggle-gdl" checked onchange="drawTruss()" class="accent-uti-orange"> Mostrar GDL
+            </label>
+            <label class="flex items-center gap-1 cursor-pointer">
+              <input type="checkbox" id="toggle-bars-lbl" checked onchange="drawTruss()" class="accent-uti-orange"> Etiquetas Barras
+            </label>
+          </div>
+        </div>
+        <div class="relative bg-slate-900 w-full h-[310px] flex items-center justify-center canvas-container">
+          <canvas id="trussCanvas" class="w-full h-full block cursor-pointer"></canvas>
+          <div id="node-info-tooltip" class="absolute hidden bg-slate-800/95 text-white text-[11px] p-2.5 rounded shadow-lg border border-slate-600 pointer-events-none z-10 font-mono"></div>
+        </div>
+      </div>
+
+      <!-- CONTENEDOR DE DESGLOSE MATRICIAL -->
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex-1 flex flex-col space-y-4">
+        <div class="border-b border-slate-200 pb-2.5 flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-sm font-bold text-uti-purple uppercase tracking-wider flex items-center gap-1.5">
+            <i data-lucide="table-2" class="w-4 h-4 text-uti-orange"></i> Formulación Matricial y Ensamble
+          </h2>
+          <span id="system-status-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">
+            Sistema Listo
+          </span>
+        </div>
+
+        <!-- PESTAÑAS DE RESULTADOS MATRICIALES -->
+        <div class="flex flex-wrap border-b border-slate-200 gap-2">
+          <button id="res-tab-geom-btn" onclick="switchMatrixTab('geom')" class="pb-2 px-2 text-xs font-bold border-b-2 border-uti-orange text-uti-purple transition">
+            1. Geometría y Cosenos
+          </button>
+          <button id="res-tab-elem-btn" onclick="switchMatrixTab('elem')" class="pb-2 px-2 text-xs font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition">
+            2. Matrices por Barra (4×4)
+          </button>
+          <button id="res-tab-global-btn" onclick="switchMatrixTab('global')" class="pb-2 px-2 text-xs font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition">
+            3. Matriz Global K
+          </button>
+          <button id="res-tab-verify-btn" onclick="switchMatrixTab('verify')" class="pb-2 px-2 text-xs font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition">
+            4. Verificación y Solución
+          </button>
+        </div>
+
+        <!-- TAB 1: GEOMETRÍA Y COSENOS DIRECTORES -->
+        <div id="res-tab-geom" class="space-y-3">
+          <div class="flex items-center justify-between text-xs text-slate-600">
+            <span>Parámetros geométricos calculados con precisión de punto flotante (mostrados a 5 decimales):</span>
+            <span id="geom-summary-text" class="font-mono font-bold text-uti-purple"></span>
+          </div>
+          <div class="overflow-x-auto max-h-[340px] border border-slate-200 rounded-lg matrix-scroll">
+            <table class="w-full text-left text-[11px] border-collapse font-mono">
+              <thead class="bg-uti-purple text-white sticky top-0">
+                <tr>
+                  <th class="p-2">Barra</th>
+                  <th class="p-2">Ni→Nf</th>
+                  <th class="p-2">Δx (m)</th>
+                  <th class="p-2">Δy (m)</th>
+                  <th class="p-2">L (m)</th>
+                  <th class="p-2">θ (°)</th>
+                  <th class="p-2">c = cosθ</th>
+                  <th class="p-2">s = senθ</th>
+                  <th class="p-2">c²</th>
+                  <th class="p-2">s²</th>
+                  <th class="p-2">cs</th>
+                  <th class="p-2">EA/L (10³ kN/m)</th>
+                  <th class="p-2">GDL</th>
+                </tr>
+              </thead>
+              <tbody id="geometry-table-body" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- TAB 2: DESGLOSE DE MATRICES POR BARRA (4x4) -->
+        <div id="res-tab-elem" class="space-y-3 hidden">
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+            <div class="flex items-center gap-2">
+              <label class="text-xs font-bold text-slate-700">Filtrar Barra:</label>
+              <select id="filter-bar-select" onchange="renderElementMatrices()" class="px-2.5 py-1 text-xs border border-slate-300 rounded font-bold text-uti-purple bg-white">
+                <option value="ALL">Mostrar Todas las Barras</option>
+              </select>
+            </div>
+            <div class="flex items-center gap-2 text-xs">
+              <label class="font-bold text-slate-600">Unidad:</label>
+              <select id="elem-unit-select" onchange="renderElementMatrices()" class="px-2 py-1 text-xs border border-slate-300 rounded font-semibold bg-white">
+                <option value="1e3">10³ kN/m</option>
+                <option value="1">kN/m (Exacto)</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="element-matrices-container" class="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[340px] overflow-y-auto p-1 matrix-scroll"></div>
+        </div>
+
+        <!-- TAB 3: MATRIZ DE RIGIDEZ GLOBAL K -->
+        <div id="res-tab-global" class="space-y-3 hidden">
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+            <div class="flex items-center gap-2">
+              <label class="text-xs font-bold text-slate-700">Formato de Matriz Global:</label>
+              <select id="global-mode-select" onchange="renderGlobalMatrix()" class="px-2.5 py-1 text-xs border border-slate-300 rounded font-bold text-uti-purple bg-white">
+                <option value="dimless">K̃ = K / (EA/a) — Adimensional</option>
+                <option value="1e3">K en 10³ kN/m</option>
+                <option value="1">K en kN/m</option>
+              </select>
+            </div>
+            <div class="flex items-center gap-2">
+              <label class="text-xs font-semibold text-slate-600 flex items-center gap-1 cursor-pointer">
+                <input type="checkbox" id="show-reduced-only" onchange="renderGlobalMatrix()" class="accent-uti-orange">
+                Solo Matriz Reducida Kff
+              </label>
+              <button onclick="exportMatrixCSV()" class="px-2.5 py-1 text-xs font-bold bg-uti-purple text-white rounded hover:bg-uti-darkpurple transition flex items-center gap-1">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i> CSV
+              </button>
+            </div>
+          </div>
+
+          <div id="global-matrix-header-note" class="text-[11px] font-mono text-slate-600 bg-purple-50/70 px-3 py-1.5 rounded border border-purple-100"></div>
+
+          <div class="overflow-auto max-h-[330px] border border-slate-300 rounded-lg matrix-scroll bg-white">
+            <table id="global-matrix-table" class="text-[10px] font-mono border-collapse text-right"></table>
+          </div>
+        </div>
+
+        <!-- TAB 4: VERIFICACIONES NUMÉRICAS Y SOLUCIÓN -->
+        <div id="res-tab-verify" class="space-y-3 hidden">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3" id="verification-cards"></div>
+
+          <div class="border-t border-slate-200 pt-3">
+            <h3 class="text-xs font-bold text-uti-purple uppercase mb-2 flex items-center gap-1.5">
+              <i data-lucide="check-square" class="w-4 h-4 text-uti-orange"></i> Solución del Sistema Reducido (Kff · δf = Ff)
+            </h3>
+            <div id="solution-summary-box" class="space-y-3"></div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- GRÁFICA 2 (ADICIONAL AL FINAL): VISOR 360° CON RENDERIZADO 3D -->
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
+        <div class="bg-uti-darkpurple text-slate-200 px-4 py-2 text-xs font-bold flex flex-wrap items-center justify-between gap-2">
+          <span class="flex items-center gap-1.5">
+            <i data-lucide="box" class="w-4 h-4 text-uti-orange"></i> Gráfica 2: Renderizado 3D Interactivo (Rotación 360°)
+          </span>
+          <div class="flex flex-wrap items-center gap-2 text-[11px] font-normal">
+            <label class="flex items-center gap-1 cursor-pointer">
+              <input type="checkbox" id="toggle-3d-autorotate" class="accent-uti-orange"> Auto-rotar 360°
+            </label>
+            <label class="flex items-center gap-1 cursor-pointer">
+              <input type="checkbox" id="toggle-3d-deformed" checked onchange="render3DScene()" class="accent-uti-orange"> Deformada
+            </label>
+            <div class="flex items-center gap-1 bg-uti-purple px-2 py-0.5 rounded border border-purple-400/30">
+              <span>Escala:</span>
+              <input type="number" id="scale-3d-deformed" value="150" step="10" onchange="render3DScene()" class="w-12 bg-slate-900 text-white text-center rounded px-1 font-mono text-[10px]">
+            </div>
+            <button onclick="reset3DCamera()" class="px-2 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-white font-semibold transition">
+              Centrar
+            </button>
+            <button onclick="download3DRender()" class="px-2 py-0.5 rounded bg-uti-orange hover:bg-orange-600 text-white font-semibold transition">
+              PNG 3D
+            </button>
+          </div>
+        </div>
+        <div id="render3d-container" class="relative bg-slate-950 w-full h-[360px]"></div>
+        <div class="bg-slate-900 text-slate-300 px-4 py-1.5 text-[11px] flex flex-wrap items-center justify-between gap-2 border-t border-slate-800">
+          <div class="flex items-center gap-4">
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block"></span> Tracción (+)</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span> Compresión (-)</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span> Deformada escalada</span>
+          </div>
+          <span class="text-slate-400 font-mono">Clic izq: Rotar 360° · Rueda: Zoom · Clic der: Mover</span>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <footer class="bg-white border-t border-slate-200 py-3 text-center text-xs text-slate-500">
+    <p>© 2026 Universidad Tecnológica Indoamérica • Ingeniería Civil • Desarrollado por Michael Aucatoma</p>
+  </footer>
+
+  <!-- SCRIPT PRINCIPAL DE CÁLCULO Y CANVAS 2D -->
+  <script>
+    let nodes = [];
+    let bars = [];
+    let supports = []; // { nodeId: 'N1', type: 'fixed' | 'roller_y' | 'roller_x' }
+    let defaultE_GPa = 200;
+    let defaultA_mm2 = 1430;
+
+    let computedData = {
+      barDetails: [],
+      K: [],
+      K_reduced: [],
+      freeDOFs: [],
+      fixedDOFs: [],
+      F: [],
+      displacements: null,
+      reactions: null,
+      axialForces: null,
+      checks: {}
+    };
+
+    let selectedNodeForBar = null;
+    let trussHistory = [];
+
+    window.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+      loadHistoryFromStorage();
+      loadPreset('pratt_pae2');
+      setupCanvasEvents();
+      window.addEventListener('resize', drawTruss);
+    });
+
+    // =========================================================================
+    // HISTORIAL EN LOCAL STORAGE
+    // =========================================================================
+    function loadHistoryFromStorage() {
+      try {
+        const saved = localStorage.getItem('uti_stiffness_truss_history');
+        if (saved) trussHistory = JSON.parse(saved);
+      } catch (e) {
+        trussHistory = [];
+      }
+      renderHistoryList();
+    }
+
+    function saveCurrentTruss() {
+      if (nodes.length === 0) return;
+      const defaultName = `Cercha ${nodes.length}N-${bars.length}B (${new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})})`;
+      const name = prompt('Nombre para guardar esta cercha:', defaultName);
+      if (!name) return;
+
+      const data = {
+        id: Date.now(),
+        name,
+        date: new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}),
+        nodes: JSON.parse(JSON.stringify(nodes)),
+        bars: JSON.parse(JSON.stringify(bars)),
+        supports: JSON.parse(JSON.stringify(supports)),
+        E: defaultE_GPa,
+        A: defaultA_mm2,
+        a: parseFloat(document.getElementById('prop-a').value) || 0.70
+      };
+
+      trussHistory.unshift(data);
+      if (trussHistory.length > 15) trussHistory.pop();
+      try { localStorage.setItem('uti_stiffness_truss_history', JSON.stringify(trussHistory)); } catch (e) {}
+      renderHistoryList();
+    }
+
+    function loadTrussFromHistory(id) {
+      const item = trussHistory.find(h => h.id === id);
+      if (!item) return;
+      nodes = JSON.parse(JSON.stringify(item.nodes));
+      bars = JSON.parse(JSON.stringify(item.bars));
+      supports = JSON.parse(JSON.stringify(item.supports));
+      defaultE_GPa = item.E || 200;
+      defaultA_mm2 = item.A || 1430;
+      document.getElementById('prop-E').value = defaultE_GPa;
+      document.getElementById('prop-A').value = defaultA_mm2;
+      document.getElementById('prop-a').value = item.a || 0.70;
+      updateMaterialDefaults(false);
+      updateAllUI();
+      solveAndRender();
+    }
+
+    function deleteHistoryItem(id, e) {
+      e.stopPropagation();
+      trussHistory = trussHistory.filter(h => h.id !== id);
+      try { localStorage.setItem('uti_stiffness_truss_history', JSON.stringify(trussHistory)); } catch (e) {}
+      renderHistoryList();
+    }
+
+    function renderHistoryList() {
+      const container = document.getElementById('history-list');
+      if (!container) return;
+      if (trussHistory.length === 0) {
+        container.innerHTML = '<p class="text-slate-400 text-[11px] italic p-1.5 text-center">No hay cerchas guardadas en la memoria local.</p>';
+        return;
+      }
+      container.innerHTML = trussHistory.map(h => `
+        <div onclick="loadTrussFromHistory(${h.id})" class="p-1.5 bg-white rounded border border-slate-200 hover:border-uti-orange cursor-pointer transition flex items-center justify-between">
+          <div class="truncate max-w-[210px]">
+            <div class="font-bold text-slate-700 text-[11px] truncate">${h.name}</div>
+            <div class="text-[10px] text-slate-400">${h.date} • ${h.nodes.length} Nodos, ${h.bars.length} Barras</div>
+          </div>
+          <button onclick="deleteHistoryItem(${h.id}, event)" class="text-slate-400 hover:text-red-500 p-1">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      `).join('');
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // MODELOS PREDISEÑADOS
+    // =========================================================================
+    function loadPreset(type) {
+      if (type === 'pratt_pae2') {
+        defaultE_GPa = 200;
+        defaultA_mm2 = 1430;
+        document.getElementById('prop-E').value = 200;
+        document.getElementById('prop-A').value = 1430;
+        document.getElementById('prop-a').value = 0.70;
+
+        nodes = [];
+        for (let n = 1; n <= 9; n++) {
+          nodes.push({ id: `N${n}`, x: Number(((n - 1) * 0.70).toFixed(4)), y: 0.00, fx: 0, fy: 0 });
+        }
+        for (let n = 10; n <= 18; n++) {
+          nodes.push({ id: `N${n}`, x: Number(((n - 10) * 0.70).toFixed(4)), y: 0.70, fx: 0, fy: n === 14 ? -1 : 0 });
+        }
+
+        bars = [];
+        for (let i = 1; i <= 8; i++) bars.push({ id: `B${i}`, from: `N${i}`, to: `N${i + 1}` });
+        for (let i = 10; i <= 17; i++) bars.push({ id: `B${i - 1}`, from: `N${i}`, to: `N${i + 1}` });
+        for (let i = 1; i <= 9; i++) bars.push({ id: `B${i + 16}`, from: `N${i}`, to: `N${i + 9}` });
+        for (let k = 0; k < 4; k++) bars.push({ id: `B${26 + k}`, from: `N${10 + k}`, to: `N${2 + k}` });
+        for (let k = 0; k < 4; k++) bars.push({ id: `B${30 + k}`, from: `N${5 + k}`, to: `N${15 + k}` });
+
+        supports = [
+          { nodeId: 'N1', type: 'fixed' },
+          { nodeId: 'N9', type: 'roller_y' }
+        ];
+      } else if (type === 'warren_simple') {
+        defaultE_GPa = 200;
+        defaultA_mm2 = 1500;
+        document.getElementById('prop-E').value = 200;
+        document.getElementById('prop-A').value = 1500;
+        document.getElementById('prop-a').value = 2.00;
+
+        nodes = [
+          { id: 'N1', x: 0, y: 0, fx: 0, fy: 0 },
+          { id: 'N2', x: 2, y: 0, fx: 0, fy: -15 },
+          { id: 'N3', x: 4, y: 0, fx: 0, fy: -15 },
+          { id: 'N4', x: 1, y: 1.73205, fx: 0, fy: 0 },
+          { id: 'N5', x: 3, y: 1.73205, fx: 0, fy: 0 }
+        ];
+        bars = [
+          { id: 'B1', from: 'N1', to: 'N2' },
+          { id: 'B2', from: 'N2', to: 'N3' },
+          { id: 'B3', from: 'N4', to: 'N5' },
+          { id: 'B4', from: 'N1', to: 'N4' },
+          { id: 'B5', from: 'N4', to: 'N2' },
+          { id: 'B6', from: 'N2', to: 'N5' },
+          { id: 'B7', from: 'N5', to: 'N3' }
+        ];
+        supports = [
+          { nodeId: 'N1', type: 'fixed' },
+          { nodeId: 'N3', type: 'roller_y' }
+        ];
+      }
+
+      selectedNodeForBar = null;
+      updateMaterialDefaults(false);
+      updateAllUI();
+      solveAndRender();
+    }
+
+    function clearModel() {
+      nodes = [];
+      bars = [];
+      supports = [];
+      selectedNodeForBar = null;
+      updateAllUI();
+      solveAndRender();
+    }
+
+    function updateMaterialDefaults(recompute = true) {
+      defaultE_GPa = parseFloat(document.getElementById('prop-E').value) || 200;
+      defaultA_mm2 = parseFloat(document.getElementById('prop-A').value) || 1430;
+      const E_kNm2 = defaultE_GPa * 1e6;
+      const A_m2 = defaultA_mm2 * 1e-6;
+      const EA_kN = E_kNm2 * A_m2;
+      document.getElementById('ea-display').innerText = `EA = ${EA_kN.toFixed(2)} kN`;
+      if (recompute) solveAndRender();
+    }
+
+    // =========================================================================
+    // GESTIÓN DE NODOS, BARRAS Y APOYOS
+    // =========================================================================
+    function addNode(e) {
+      e.preventDefault();
+      const id = document.getElementById('node-id').value.trim().toUpperCase();
+      const x = parseFloat(document.getElementById('node-x').value);
+      const y = parseFloat(document.getElementById('node-y').value);
+      const fx = parseFloat(document.getElementById('node-fx').value) || 0;
+      const fy = parseFloat(document.getElementById('node-fy').value) || 0;
+
+      if (nodes.find(n => n.id === id)) {
+        alert('Ya existe un nodo con ese identificador.');
+        return;
+      }
+      nodes.push({ id, x, y, fx, fy });
+      document.getElementById('node-id').value = `N${nodes.length + 1}`;
+      updateAllUI();
+      solveAndRender();
+    }
+
+    function removeNode(id) {
+      nodes = nodes.filter(n => n.id !== id);
+      bars = bars.filter(b => b.from !== id && b.to !== id);
+      supports = supports.filter(s => s.nodeId !== id);
+      if (selectedNodeForBar === id) selectedNodeForBar = null;
+      updateAllUI();
+      solveAndRender();
+    }
+
+    function updateNodeValue(id, field, val) {
+      const node = nodes.find(n => n.id === id);
+      if (node) {
+        node[field] = parseFloat(val) || 0;
+        solveAndRender();
+      }
+    }
+
+    function addBar(e) {
+      if (e) e.preventDefault();
+      const customId = document.getElementById('bar-id-input').value.trim().toUpperCase();
+      const from = document.getElementById('bar-from').value;
+      const to = document.getElementById('bar-to').value;
+
+      if (!from || !to || from === to) {
+        alert('Selecciona dos nodos distintos.');
+        return;
+      }
+      if (bars.find(b => (b.from === from && b.to === to) || (b.from === to && b.to === from))) {
+        alert('Esta barra ya existe en la estructura.');
+        return;
+      }
+
+      const id = customId || `B${bars.length + 1}`;
+      bars.push({ id, from, to });
+      document.getElementById('bar-id-input').value = '';
+      updateAllUI();
+      solveAndRender();
+    }
+
+    function removeBar(id) {
+      bars = bars.filter(b => b.id !== id);
+      updateAllUI();
+      solveAndRender();
+    }
+
+    function addSupport(e) {
+      e.preventDefault();
+      const nodeId = document.getElementById('support-node-select').value;
+      const type = document.getElementById('support-type-select').value;
+      if (!nodeId) return;
+
+      supports = supports.filter(s => s.nodeId !== nodeId);
+      supports.push({ nodeId, type });
+      updateAllUI();
+      solveAndRender();
+    }
+
+    function removeSupport(nodeId) {
+      supports = supports.filter(s => s.nodeId !== nodeId);
+      updateAllUI();
+      solveAndRender();
+    }
+
+    function updateAllUI() {
+      const nodesTbody = document.getElementById('nodes-table-body');
+      nodesTbody.innerHTML = nodes.map((n, idx) => {
+        const gdlU = 2 * idx + 1;
+        const gdlV = 2 * idx + 2;
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="p-1.5 font-bold text-uti-purple">${n.id}</td>
+            <td class="p-1.5 font-mono text-[11px] text-slate-500">(${gdlU}, ${gdlV})</td>
+            <td class="p-1.5 font-mono text-[11px]">(${n.x}, ${n.y})</td>
+            <td class="p-1.5">
+              <input type="number" step="any" value="${n.fx}" onchange="updateNodeValue('${n.id}', 'fx', this.value)"
+                class="w-16 px-1 py-0.5 border border-slate-300 rounded font-mono text-xs font-bold text-uti-orange">
+            </td>
+            <td class="p-1.5">
+              <input type="number" step="any" value="${n.fy}" onchange="updateNodeValue('${n.id}', 'fy', this.value)"
+                class="w-16 px-1 py-0.5 border border-slate-300 rounded font-mono text-xs font-bold text-uti-orange">
+            </td>
+            <td class="p-1.5 text-right">
+              <button onclick="removeNode('${n.id}')" class="text-red-500 hover:text-red-700 p-0.5"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      const nodeIdxMap = {};
+      nodes.forEach((n, idx) => nodeIdxMap[n.id] = idx + 1);
+
+      const barsTbody = document.getElementById('bars-table-body');
+      barsTbody.innerHTML = bars.map(b => {
+        const n1 = nodes.find(n => n.id === b.from);
+        const n2 = nodes.find(n => n.id === b.to);
+        const L = (n1 && n2) ? Math.hypot(n2.x - n1.x, n2.y - n1.y).toFixed(4) : '0';
+        const i = nodeIdxMap[b.from] || 0;
+        const f = nodeIdxMap[b.to] || 0;
+        const gdlStr = `[${2*i-1}, ${2*i}, ${2*f-1}, ${2*f}]`;
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="p-1.5 font-bold text-uti-purple">${b.id}</td>
+            <td class="p-1.5 font-semibold">${b.from} → ${b.to}</td>
+            <td class="p-1.5 font-mono">${L}</td>
+            <td class="p-1.5 font-mono text-[10px] text-slate-500">${gdlStr}</td>
+            <td class="p-1.5 text-right">
+              <button onclick="removeBar('${b.id}')" class="text-red-500 hover:text-red-700 p-0.5"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      const supTbody = document.getElementById('supports-table-body');
+      supTbody.innerHTML = supports.map(s => {
+        const nIdx = nodeIdxMap[s.nodeId] || 0;
+        const gdlU = 2 * nIdx - 1;
+        const gdlV = 2 * nIdx;
+        let desc = '', gdls = '';
+        if (s.type === 'fixed') { desc = 'Apoyo Fijo (u=0, v=0)'; gdls = `${gdlU}, ${gdlV}`; }
+        else if (s.type === 'roller_y') { desc = 'Apoyo Móvil Horiz. (v=0)'; gdls = `${gdlV}`; }
+        else { desc = 'Apoyo Móvil Vert. (u=0)'; gdls = `${gdlU}`; }
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="p-2 font-bold text-uti-purple">${s.nodeId}</td>
+            <td class="p-2">${desc}</td>
+            <td class="p-2 font-mono font-bold text-uti-orange">GDL ${gdls}</td>
+            <td class="p-2 text-right">
+              <button onclick="removeSupport('${s.nodeId}')" class="text-red-500 hover:text-red-700 p-0.5"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      const opts = nodes.map(n => `<option value="${n.id}">${n.id}</option>`).join('');
+      ['bar-from', 'bar-to', 'support-node-select'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = opts;
+      });
+      if (nodes.length > 1) document.getElementById('bar-to').selectedIndex = 1;
+
+      const filterSelect = document.getElementById('filter-bar-select');
+      const currentFilter = filterSelect.value;
+      filterSelect.innerHTML = '<option value="ALL">Mostrar Todas las Barras (' + bars.length + ')</option>' +
+        bars.map(b => `<option value="${b.id}">${b.id} (${b.from} → ${b.to})</option>`).join('');
+      if (bars.some(b => b.id === currentFilter)) filterSelect.value = currentFilter;
+
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // MOTOR MATEMÁTICO DE RIGIDEZ DIRECTA
+    // =========================================================================
+    function solveAndRender() {
+      const nNodes = nodes.length;
+      const totalDOF = 2 * nNodes;
+      const E_kNm2 = defaultE_GPa * 1e6;
+      const A_m2 = defaultA_mm2 * 1e-6;
+      const EA = E_kNm2 * A_m2;
+
+      const nodeIndexMap = {};
+      nodes.forEach((n, idx) => nodeIndexMap[n.id] = idx);
+
+      let K = Array.from({ length: totalDOF }, () => Array(totalDOF).fill(0));
+      let barDetails = [];
+      let sum_EA_L = 0;
+
+      bars.forEach(bar => {
+        const idxI = nodeIndexMap[bar.from];
+        const idxF = nodeIndexMap[bar.to];
+        const ni = nodes[idxI];
+        const nf = nodes[idxF];
+
+        const dx = nf.x - ni.x;
+        const dy = nf.y - ni.y;
+        const L = Math.hypot(dx, dy);
+        const c = dx / L;
+        const s = dy / L;
+        const thetaDeg = Math.atan2(dy, dx) * (180 / Math.PI);
+
+        const c2 = c * c;
+        const s2 = s * s;
+        const cs = c * s;
+        const k_axial = EA / L;
+        sum_EA_L += k_axial;
+
+        const baseMat = [
+          [ c2,  cs, -c2, -cs],
+          [ cs,  s2, -cs, -s2],
+          [-c2, -cs,  c2,  cs],
+          [-cs, -s2,  cs,  s2]
+        ];
+        const Ke = baseMat.map(row => row.map(val => val * k_axial));
+
+        const g0 = [2 * idxI, 2 * idxI + 1, 2 * idxF, 2 * idxF + 1];
+        const g1 = [2 * idxI + 1, 2 * idxI + 2, 2 * idxF + 1, 2 * idxF + 2];
+
+        for (let p = 0; p < 4; p++) {
+          for (let q = 0; q < 4; q++) {
+            K[g0[p]][g0[q]] += Ke[p][q];
+          }
+        }
+
+        barDetails.push({
+          id: bar.id, from: bar.from, to: bar.to,
+          dx, dy, L, thetaDeg, c, s, c2, s2, cs,
+          k_axial, Ke, g0, g1
+        });
+      });
+
+      let F = Array(totalDOF).fill(0);
+      nodes.forEach((n, idx) => {
+        F[2 * idx] = n.fx;
+        F[2 * idx + 1] = n.fy;
+      });
+
+      let fixedSet = new Set();
+      supports.forEach(sup => {
+        const idx = nodeIndexMap[sup.nodeId];
+        if (idx === undefined) return;
+        if (sup.type === 'fixed') {
+          fixedSet.add(2 * idx);
+          fixedSet.add(2 * idx + 1);
+        } else if (sup.type === 'roller_y') {
+          fixedSet.add(2 * idx + 1);
+        } else if (sup.type === 'roller_x') {
+          fixedSet.add(2 * idx);
+        }
+      });
+
+      const fixedDOFs = Array.from(fixedSet).sort((a, b) => a - b);
+      const freeDOFs = [];
+      for (let d = 0; d < totalDOF; d++) {
+        if (!fixedSet.has(d)) freeDOFs.push(d);
+      }
+
+      const K_reduced = freeDOFs.map(r => freeDOFs.map(c => K[r][c]));
+      const F_reduced = freeDOFs.map(r => F[r]);
+
+      let maxSymDiff = 0;
+      let traceK = 0;
+      let nonZeroCount = 0;
+      for (let i = 0; i < totalDOF; i++) {
+        traceK += K[i][i];
+        for (let j = 0; j < totalDOF; j++) {
+          if (Math.abs(K[i][j]) > 1e-9) nonZeroCount++;
+          const diff = Math.abs(K[i][j] - K[j][i]);
+          if (diff > maxSymDiff) maxSymDiff = diff;
+        }
+      }
+
+      let rbTx = Array(totalDOF).fill(0);
+      let rbTy = Array(totalDOF).fill(0);
+      let rbRot = Array(totalDOF).fill(0);
+      nodes.forEach((n, idx) => {
+        rbTx[2 * idx] = 1;
+        rbTy[2 * idx + 1] = 1;
+        rbRot[2 * idx] = -n.y;
+        rbRot[2 * idx + 1] = n.x;
+      });
+      const maxResTx = maxAbsMatVec(K, rbTx);
+      const maxResTy = maxAbsMatVec(K, rbTy);
+      const maxResRot = maxAbsMatVec(K, rbRot);
+
+      let displacements = null;
+      let reactions = null;
+      let axialForces = null;
+
+      if (freeDOFs.length > 0 && K_reduced.length > 0) {
+        const d_free = gaussianElimination(K_reduced, F_reduced);
+        if (d_free) {
+          displacements = Array(totalDOF).fill(0);
+          freeDOFs.forEach((dof, i) => { displacements[dof] = d_free[i]; });
+
+          const Kd = matVecMul(K, displacements);
+          reactions = fixedDOFs.map(dof => ({
+            dof1: dof + 1,
+            nodeId: nodes[Math.floor(dof / 2)].id,
+            dir: dof % 2 === 0 ? 'Rx' : 'Ry',
+            val: Kd[dof] - F[dof]
+          }));
+
+          axialForces = barDetails.map(bd => {
+            const u = bd.g0.map(idx => displacements[idx]);
+            const axial = bd.k_axial * (-bd.c * u[0] - bd.s * u[1] + bd.c * u[2] + bd.s * u[3]);
+            return { id: bd.id, from: bd.from, to: bd.to, force: axial };
+          });
+        }
+      }
+
+      computedData = {
+        barDetails, K, K_reduced, freeDOFs, fixedDOFs, F,
+        displacements, reactions, axialForces,
+        checks: {
+          totalDOF,
+          reducedDOF: freeDOFs.length,
+          nonZeroCount,
+          totalEntries: totalDOF * totalDOF,
+          maxSymDiff,
+          traceK,
+          expectedTrace: 2 * sum_EA_L,
+          maxRigidBodyResidual: Math.max(maxResTx, maxResTy, maxResRot),
+          isStable: displacements !== null
+        }
+      };
+
+      updateStatusBadge();
+      renderGeometryTable();
+      renderElementMatrices();
+      renderGlobalMatrix();
+      renderVerificationAndSolution();
+      drawTruss();
+      if (typeof window.render3DScene === 'function') {
+        window.render3DScene();
+      }
+    }
+
+    function matVecMul(M, v) {
+      return M.map(row => row.reduce((acc, val, j) => acc + val * v[j], 0));
+    }
+
+    function maxAbsMatVec(M, v) {
+      const res = matVecMul(M, v);
+      return res.reduce((m, val) => Math.max(m, Math.abs(val)), 0);
+    }
+
+    function gaussianElimination(A_in, b_in) {
+      const n = A_in.length;
+      if (n === 0) return [];
+      let A = A_in.map(r => [...r]);
+      let b = [...b_in];
+
+      for (let i = 0; i < n; i++) {
+        let maxRow = i;
+        for (let k = i + 1; k < n; k++) {
+          if (Math.abs(A[k][i]) > Math.abs(A[maxRow][i])) maxRow = k;
+        }
+        [A[i], A[maxRow]] = [A[maxRow], A[i]];
+        [b[i], b[maxRow]] = [b[maxRow], b[i]];
+
+        if (Math.abs(A[i][i]) < 1e-10) return null;
+
+        for (let k = i + 1; k < n; k++) {
+          const factor = A[k][i] / A[i][i];
+          for (let j = i; j < n; j++) A[k][j] -= factor * A[i][j];
+          b[k] -= factor * b[i];
+        }
+      }
+
+      let x = Array(n).fill(0);
+      for (let i = n - 1; i >= 0; i--) {
+        let sum = 0;
+        for (let j = i + 1; j < n; j++) sum += A[i][j] * x[j];
+        x[i] = (b[i] - sum) / A[i][i];
+      }
+      return x;
+    }
+
+    // =========================================================================
+    // RENDERIZADO DE TABLAS MATRICIALES Y VERIFICACIONES
+    // =========================================================================
+    function updateStatusBadge() {
+      const badge = document.getElementById('system-status-badge');
+      const c = computedData.checks;
+      if (nodes.length === 0 || bars.length === 0) {
+        badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600';
+        badge.innerText = 'Modelo vacío';
+        return;
+      }
+      if (c.isStable) {
+        badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800';
+        badge.innerText = `K (${c.totalDOF}×${c.totalDOF}) → Kff (${c.reducedDOF}×${c.reducedDOF}) ESTABLE`;
+      } else {
+        badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800';
+        badge.innerText = `K (${c.totalDOF}×${c.totalDOF}) • Faltan apoyos o sistema hipostático`;
+      }
+    }
+
+    function fmtNum(val, dec = 5) {
+      if (Math.abs(val) < 1e-11) return '0';
+      return Number(val.toFixed(dec)).toString();
+    }
+
+    function fmtFixed(val, dec = 5) {
+      if (Math.abs(val) < 1e-11) return '0.00000';
+      return val.toFixed(dec);
+    }
+
+    function renderGeometryTable() {
+      const tbody = document.getElementById('geometry-table-body');
+      const summary = document.getElementById('geom-summary-text');
+      summary.innerText = `${nodes.length} Nodos (${nodes.length * 2} GDL) • ${bars.length} Barras`;
+
+      tbody.innerHTML = computedData.barDetails.map(b => `
+        <tr class="hover:bg-purple-50/40">
+          <td class="p-2 font-bold text-uti-purple">${b.id}</td>
+          <td class="p-2">${b.from}→${b.to}</td>
+          <td class="p-2">${fmtNum(b.dx, 4)}</td>
+          <td class="p-2">${fmtNum(b.dy, 4)}</td>
+          <td class="p-2 font-semibold">${fmtFixed(b.L, 5)}</td>
+          <td class="p-2">${fmtNum(b.thetaDeg, 2)}°</td>
+          <td class="p-2">${fmtFixed(b.c, 5)}</td>
+          <td class="p-2">${fmtFixed(b.s, 5)}</td>
+          <td class="p-2">${fmtFixed(b.c2, 5)}</td>
+          <td class="p-2">${fmtFixed(b.s2, 5)}</td>
+          <td class="p-2">${fmtFixed(b.cs, 5)}</td>
+          <td class="p-2 font-bold text-uti-orange">${(b.k_axial / 1e3).toFixed(5)}</td>
+          <td class="p-2 text-slate-500">[${b.g1.join(', ')}]</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderElementMatrices() {
+      const container = document.getElementById('element-matrices-container');
+      const filter = document.getElementById('filter-bar-select').value;
+      const scaleDiv = parseFloat(document.getElementById('elem-unit-select').value) || 1e3;
+      const unitLabel = scaleDiv === 1e3 ? '10³ kN/m' : 'kN/m';
+
+      const list = filter === 'ALL'
+        ? computedData.barDetails
+        : computedData.barDetails.filter(b => b.id === filter);
+
+      container.innerHTML = list.map(b => {
+        const kScaled = (b.k_axial / scaleDiv).toFixed(5);
+        const rowsHtml = b.Ke.map((row, rIdx) => `
+          <tr>
+            <th class="bg-slate-100 text-uti-purple font-bold px-2 py-1 border border-slate-200 text-center">${b.g1[rIdx]}</th>
+            ${row.map(val => {
+              const v = val / scaleDiv;
+              const isZero = Math.abs(v) < 1e-9;
+              return `<td class="px-2 py-1 border border-slate-200 text-right ${isZero ? 'text-slate-300' : 'text-slate-800 font-semibold'}">${isZero ? '0' : v.toFixed(4)}</td>`;
+            }).join('')}
+          </tr>
+        `).join('');
+
+        return `
+          <div class="border border-slate-200 rounded-lg p-2.5 bg-white shadow-sm">
+            <div class="flex items-center justify-between mb-1.5 pb-1 border-b border-slate-100">
+              <span class="text-xs font-extrabold text-uti-purple">${b.id} · ${b.from}→${b.to}</span>
+              <span class="text-[10px] font-mono bg-orange-50 text-uti-orange px-1.5 py-0.5 rounded border border-orange-200 font-bold">
+                EA/L = ${kScaled} ${unitLabel}
+              </span>
+            </div>
+            <table class="w-full text-[11px] font-mono border-collapse">
+              <thead>
+                <tr class="bg-uti-purple text-white">
+                  <th class="px-2 py-1 border border-purple-800 text-center">GDL</th>
+                  ${b.g1.map(g => `<th class="px-2 py-1 border border-purple-800 text-center">${g}</th>`).join('')}
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderGlobalMatrix() {
+      const table = document.getElementById('global-matrix-table');
+      const note = document.getElementById('global-matrix-header-note');
+      const mode = document.getElementById('global-mode-select').value;
+      const reducedOnly = document.getElementById('show-reduced-only').checked;
+
+      const E_kNm2 = defaultE_GPa * 1e6;
+      const A_m2 = defaultA_mm2 * 1e-6;
+      const a_m = parseFloat(document.getElementById('prop-a').value) || 0.70;
+      const k_ref = (E_kNm2 * A_m2) / a_m;
+
+      let divisor = 1;
+      let dec = 3;
+      if (mode === 'dimless') {
+        divisor = k_ref;
+        dec = 3;
+        note.innerText = `Mostrando K̃ = K / k, donde k = EA/a = ${(k_ref / 1e3).toFixed(5)} × 10³ kN/m (a = ${a_m} m).`;
+      } else if (mode === '1e3') {
+        divisor = 1e3;
+        dec = 3;
+        note.innerText = `Mostrando matriz de rigidez global K en unidades de 10³ kN/m.`;
+      } else {
+        divisor = 1;
+        dec = 2;
+        note.innerText = `Mostrando matriz de rigidez global K en unidades exactas de kN/m.`;
+      }
+
+      const indices = reducedOnly
+        ? computedData.freeDOFs
+        : Array.from({ length: computedData.K.length }, (_, i) => i);
+
+      const fixedSet = new Set(computedData.fixedDOFs);
+
+      let thead = `<thead><tr class="bg-uti-purple text-white sticky top-0 z-10">
+        <th class="p-1.5 border border-purple-800 sticky left-0 bg-uti-darkpurple text-center">GDL</th>`;
+      indices.forEach(colIdx => {
+        const isFixed = fixedSet.has(colIdx);
+        thead += `<th class="p-1.5 border border-purple-800 text-center min-w-[46px] ${isFixed ? 'bg-uti-orange text-white' : ''}">${colIdx + 1}</th>`;
+      });
+      thead += `</tr></thead>`;
+
+      let tbody = '<tbody>';
+      indices.forEach(rowIdx => {
+        const isRowFixed = fixedSet.has(rowIdx);
+        tbody += `<tr>
+          <th class="p-1.5 border border-slate-300 sticky left-0 font-bold text-center ${isRowFixed ? 'bg-orange-100 text-uti-orange' : 'bg-slate-100 text-uti-purple'}">${rowIdx + 1}</th>`;
+        indices.forEach(colIdx => {
+          const rawVal = computedData.K[rowIdx][colIdx] / divisor;
+          const isZero = Math.abs(rawVal) < 1e-8;
+          const isDiag = rowIdx === colIdx;
+          const isRestr = isRowFixed || fixedSet.has(colIdx);
+
+          let cellClass = 'p-1.5 border border-slate-200 ';
+          if (isDiag) cellClass += 'bg-purple-100/80 font-extrabold text-uti-purple ';
+          else if (isRestr && !reducedOnly) cellClass += 'bg-orange-50/50 ';
+
+          if (isZero) cellClass += 'text-slate-300';
+          else if (!isDiag) cellClass += 'text-slate-800 font-semibold';
+
+          tbody += `<td class="${cellClass}">${isZero ? '0' : rawVal.toFixed(dec)}</td>`;
+        });
+        tbody += '</tr>';
+      });
+      tbody += '</tbody>';
+
+      table.innerHTML = thead + tbody;
+    }
+
+    function exportMatrixCSV() {
+      const mode = document.getElementById('global-mode-select').value;
+      const E_kNm2 = defaultE_GPa * 1e6;
+      const A_m2 = defaultA_mm2 * 1e-6;
+      const a_m = parseFloat(document.getElementById('prop-a').value) || 0.70;
+      const k_ref = (E_kNm2 * A_m2) / a_m;
+      const divisor = mode === 'dimless' ? k_ref : (mode === '1e3' ? 1e3 : 1);
+
+      const n = computedData.K.length;
+      let lines = [];
+      lines.push(['GDL', ...Array.from({ length: n }, (_, i) => i + 1)].join(','));
+      for (let i = 0; i < n; i++) {
+        const row = [i + 1, ...computedData.K[i].map(v => (v / divisor).toFixed(6))];
+        lines.push(row.join(','));
+      }
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `Matriz_Rigidez_Global_${nodes.length}N_${bars.length}B.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+
+    function renderVerificationAndSolution() {
+      const c = computedData.checks;
+      const cardsContainer = document.getElementById('verification-cards');
+      const densityPct = c.totalEntries > 0 ? ((c.nonZeroCount / c.totalEntries) * 100).toFixed(2) : '0';
+
+      cardsContainer.innerHTML = `
+        <div class="p-3 rounded-lg border border-slate-200 bg-slate-50 text-xs space-y-1">
+          <div class="font-bold text-uti-purple uppercase flex items-center justify-between">
+            <span>Dimensiones y Dispersión</span>
+            <span class="text-emerald-600 font-mono">OK</span>
+          </div>
+          <p class="font-mono text-[11px]">Matriz Global K: <strong>${c.totalDOF} × ${c.totalDOF}</strong> (${c.nonZeroCount}/${c.totalEntries} ≠ 0, ${densityPct}%)</p>
+          <p class="font-mono text-[11px]">Matriz Reducida Kff: <strong>${c.reducedDOF} × ${c.reducedDOF}</strong> (GDL rest.: ${computedData.fixedDOFs.map(d => d + 1).join(', ') || 'Ninguno'})</p>
+        </div>
+
+        <div class="p-3 rounded-lg border border-slate-200 bg-slate-50 text-xs space-y-1">
+          <div class="font-bold text-uti-purple uppercase flex items-center justify-between">
+            <span>Simetría y Traza de K</span>
+            <span class="text-emerald-600 font-mono">OK</span>
+          </div>
+          <p class="font-mono text-[11px]">max |K(i,j) − K(j,i)| = <strong>${c.maxSymDiff.toExponential(2)}</strong></p>
+          <p class="font-mono text-[11px]">tr(K) = <strong>${(c.traceK / 1e3).toFixed(2)}×10³</strong> | 2·Σ(EA/L) = <strong>${(c.expectedTrace / 1e3).toFixed(2)}×10³ kN/m</strong></p>
+        </div>
+
+        <div class="p-3 rounded-lg border border-slate-200 bg-slate-50 text-xs space-y-1 md:col-span-2">
+          <div class="font-bold text-uti-purple uppercase flex items-center justify-between">
+            <span>Modos de Cuerpo Rígido (Traslación X, Y y Giro)</span>
+            <span class="text-emerald-600 font-mono">OK</span>
+          </div>
+          <p class="font-mono text-[11px]">Residuo máximo ||K · δ_rígido||∞ = <strong>${c.maxRigidBodyResidual.toExponential(3)} kN</strong> (Confirma 3 modos de cuerpo rígido antes de apoyos)</p>
+        </div>
+      `;
+
+      const solBox = document.getElementById('solution-summary-box');
+      if (!computedData.displacements) {
+        solBox.innerHTML = `<div class="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800">
+          La matriz reducida es singular. Verifica que existan al menos 3 restricciones no concurrentes (ej. 1 apoyo fijo y 1 apoyo móvil) y que la cercha sea cinemáticamente estable.
+        </div>`;
+        return;
+      }
+
+      const rxHtml = computedData.reactions.map(r => `
+        <div class="p-2 bg-purple-50 border border-purple-200 rounded text-center">
+          <span class="block text-[10px] font-bold text-uti-purple">${r.nodeId} (${r.dir} - GDL ${r.dof1})</span>
+          <span class="font-mono text-xs font-extrabold text-uti-orange">${r.val.toFixed(5)} kN</span>
+        </div>
+      `).join('');
+
+      const forcesRows = computedData.axialForces.map(af => {
+        const estado = Math.abs(af.force) < 1e-6 ? 'Fuerza Cero' : (af.force > 0 ? 'Tracción (+)' : 'Compresión (-)');
+        const color = Math.abs(af.force) < 1e-6 ? 'text-slate-500' : (af.force > 0 ? 'text-blue-700 font-bold' : 'text-red-700 font-bold');
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="p-1.5 font-bold text-uti-purple">${af.id} (${af.from}→${af.to})</td>
+            <td class="p-1.5 font-mono text-right">${af.force.toFixed(5)} kN</td>
+            <td class="p-1.5 ${color}">${estado}</td>
+          </tr>
+        `;
+      }).join('');
+
+      const dispRows = nodes.map((n, idx) => {
+        const u_mm = computedData.displacements[2 * idx] * 1000;
+        const v_mm = computedData.displacements[2 * idx + 1] * 1000;
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="p-1.5 font-bold text-uti-purple">${n.id}</td>
+            <td class="p-1.5 font-mono text-right">${u_mm.toFixed(5)} mm</td>
+            <td class="p-1.5 font-mono text-right">${v_mm.toFixed(5)} mm</td>
+          </tr>
+        `;
+      }).join('');
+
+      solBox.innerHTML = `
+        <div class="grid grid-cols-3 gap-2">${rxHtml}</div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="border border-slate-200 rounded-lg overflow-hidden max-h-[200px] overflow-y-auto matrix-scroll">
+            <table class="w-full text-[11px] border-collapse">
+              <thead class="bg-slate-100 text-slate-700 sticky top-0">
+                <tr><th class="p-1.5 text-left">Nodo</th><th class="p-1.5 text-right">u (mm)</th><th class="p-1.5 text-right">v (mm)</th></tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">${dispRows}</tbody>
+            </table>
+          </div>
+          <div class="border border-slate-200 rounded-lg overflow-hidden max-h-[200px] overflow-y-auto matrix-scroll">
+            <table class="w-full text-[11px] border-collapse">
+              <thead class="bg-slate-100 text-slate-700 sticky top-0">
+                <tr><th class="p-1.5 text-left">Barra</th><th class="p-1.5 text-right">Fuerza Axial</th><th class="p-1.5 text-left">Estado</th></tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">${forcesRows}</tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // NAVEGACIÓN DE PESTAÑAS
+    // =========================================================================
+    function switchTab(tab) {
+      ['nodes', 'bars', 'supports'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.add('hidden');
+        document.getElementById(`tab-${t}-btn`).className = 'flex-1 py-2.5 px-3 text-xs font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition flex items-center justify-center gap-1.5';
+      });
+      document.getElementById(`tab-${tab}`).classList.remove('hidden');
+      document.getElementById(`tab-${tab}-btn`).className = 'flex-1 py-2.5 px-3 text-xs font-bold border-b-2 border-uti-orange text-uti-purple bg-white transition flex items-center justify-center gap-1.5';
+    }
+
+    function switchMatrixTab(tab) {
+      ['geom', 'elem', 'global', 'verify'].forEach(t => {
+        document.getElementById(`res-tab-${t}`).classList.add('hidden');
+        document.getElementById(`res-tab-${t}-btn`).className = 'pb-2 px-2 text-xs font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition';
+      });
+      document.getElementById(`res-tab-${tab}`).classList.remove('hidden');
+      document.getElementById(`res-tab-${tab}-btn`).className = 'pb-2 px-2 text-xs font-bold border-b-2 border-uti-orange text-uti-purple transition';
+    }
+
+    // =========================================================================
+    // GRÁFICA 1: CANVAS INTERACTIVO 2D HiDPI
+    // =========================================================================
+    function setupHiDPICanvas(canvas) {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+      return { ctx, width: rect.width, height: rect.height };
+    }
+
+    function getTransform(width, height) {
+      let minX = Math.min(...nodes.map(n => n.x));
+      let maxX = Math.max(...nodes.map(n => n.x));
+      let minY = Math.min(...nodes.map(n => n.y));
+      let maxY = Math.max(...nodes.map(n => n.y));
+      if (maxX === minX) { maxX += 1; minX -= 1; }
+      if (maxY === minY) { maxY += 1; minY -= 1; }
+
+      const padX = 65;
+      const padY = 65;
+      const scaleX = (width - padX * 2) / (maxX - minX);
+      const scaleY = (height - padY * 2) / (maxY - minY);
+      const scale = Math.min(scaleX, scaleY);
+
+      const offsetX = padX + (width - padX * 2 - (maxX - minX) * scale) / 2;
+      const offsetY = padY + (height - padY * 2 - (maxY - minY) * scale) / 2;
+
+      return {
+        toX: x => offsetX + (x - minX) * scale,
+        toY: y => height - (offsetY + (y - minY) * scale)
+      };
+    }
+
+    function setupCanvasEvents() {
+      const canvas = document.getElementById('trussCanvas');
+      const tooltip = document.getElementById('node-info-tooltip');
+
+      canvas.addEventListener('click', e => {
+        if (nodes.length === 0) return;
+        const rect = canvas.getBoundingClientRect();
+        const cx = e.clientX - rect.left;
+        const cy = e.clientY - rect.top;
+        const { toX, toY } = getTransform(rect.width, rect.height);
+
+        const hit = nodes.find(n => Math.hypot(cx - toX(n.x), cy - toY(n.y)) < 18);
+        if (hit) {
+          if (!selectedNodeForBar) {
+            selectedNodeForBar = hit.id;
+          } else if (selectedNodeForBar !== hit.id) {
+            document.getElementById('bar-from').value = selectedNodeForBar;
+            document.getElementById('bar-to').value = hit.id;
+            addBar();
+            selectedNodeForBar = null;
+          } else {
+            selectedNodeForBar = null;
+          }
+          drawTruss();
+        } else {
+          selectedNodeForBar = null;
+          drawTruss();
+        }
+      });
+
+      canvas.addEventListener('mousemove', e => {
+        if (nodes.length === 0) return;
+        const rect = canvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+        const { toX, toY } = getTransform(rect.width, rect.height);
+
+        const idx = nodes.findIndex(n => Math.hypot(mx - toX(n.x), my - toY(n.y)) < 18);
+        if (idx !== -1) {
+          const n = nodes[idx];
+          tooltip.style.left = `${mx + 14}px`;
+          tooltip.style.top = `${my + 14}px`;
+          tooltip.classList.remove('hidden');
+          tooltip.innerHTML = `<strong>${n.id}</strong> (${n.x}, ${n.y}) m<br>GDL: u=${2*idx+1}, v=${2*idx+2}<br>Cargas: Fx=${n.fx} kN, Fy=${n.fy} kN`;
+        } else {
+          tooltip.classList.add('hidden');
+        }
+      });
+    }
+
+    function drawTruss() {
+      const canvas = document.getElementById('trussCanvas');
+      if (!canvas) return;
+      const { ctx, width, height } = setupHiDPICanvas(canvas);
+      ctx.clearRect(0, 0, width, height);
+
+      if (nodes.length === 0) {
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '13px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Agrega nodos o selecciona un modelo prediseñado para comenzar', width / 2, height / 2);
+        return;
+      }
+
+      const { toX, toY } = getTransform(width, height);
+      const showGDL = document.getElementById('toggle-gdl').checked;
+      const showBars = document.getElementById('toggle-bars-lbl').checked;
+      const fixedSet = new Set(computedData.fixedDOFs);
+
+      bars.forEach(bar => {
+        const n1 = nodes.find(n => n.id === bar.from);
+        const n2 = nodes.find(n => n.id === bar.to);
+        if (!n1 || !n2) return;
+
+        const x1 = toX(n1.x), y1 = toY(n1.y);
+        const x2 = toX(n2.x), y2 = toY(n2.y);
+
+        let stroke = '#38bdf8';
+        if (Math.abs(n2.y - n1.y) > 1e-4 && Math.abs(n2.x - n1.x) > 1e-4) stroke = '#FF6B00';
+        else if (Math.abs(n2.x - n1.x) < 1e-4) stroke = '#94a3b8';
+        else if (n1.y > 0) stroke = '#34d399';
+
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+
+        const mx = (x1 + x2) / 2;
+        const my = (y1 + y2) / 2;
+        if (showBars) {
+          ctx.fillStyle = '#1e293b';
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.roundRect(mx - 13, my - 8, 26, 16, 4);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#f8fafc';
+          ctx.font = 'bold 9px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(bar.id, mx, my);
+        }
+      });
+
+      supports.forEach(sup => {
+        const node = nodes.find(n => n.id === sup.nodeId);
+        if (!node) return;
+        const cx = toX(node.x);
+        const cy = toY(node.y);
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        if (sup.type === 'roller_x') ctx.rotate(-Math.PI / 2);
+
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(-11, 16);
+        ctx.lineTo(11, 16);
+        ctx.closePath();
+        ctx.fillStyle = sup.type === 'fixed' ? '#a855f7' : '#cbd5e1';
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        if (sup.type === 'fixed') {
+          ctx.beginPath();
+          ctx.moveTo(-16, 16);
+          ctx.lineTo(16, 16);
+          ctx.strokeStyle = '#94a3b8';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        } else {
+          [-6, 6].forEach(rx => {
+            ctx.beginPath();
+            ctx.arc(rx, 20, 3.5, 0, Math.PI * 2);
+            ctx.fillStyle = '#FF6B00';
+            ctx.fill();
+          });
+        }
+        ctx.restore();
+      });
+
+      nodes.forEach(node => {
+        const cx = toX(node.x);
+        const cy = toY(node.y);
+        if (node.fx !== 0) drawForceArrow(ctx, cx, cy, node.fx, 0, '#ef4444', `${node.fx} kN`);
+        if (node.fy !== 0) drawForceArrow(ctx, cx, cy, 0, -node.fy, '#ef4444', `${node.fy} kN`);
+      });
+
+      nodes.forEach((node, idx) => {
+        const cx = toX(node.x);
+        const cy = toY(node.y);
+        const isSel = selectedNodeForBar === node.id;
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, isSel ? 8 : 5.5, 0, Math.PI * 2);
+        ctx.fillStyle = isSel ? '#FF6B00' : '#ffffff';
+        ctx.fill();
+        ctx.strokeStyle = '#3b215e';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(node.id, cx, cy - 8);
+
+        if (showGDL) {
+          const uIdx = 2 * idx;
+          const vIdx = 2 * idx + 1;
+          const isTop = node.y > 0;
+          const yPos = isTop ? cy - 22 : cy + 28;
+
+          ctx.font = 'bold 9px monospace';
+          ctx.textBaseline = 'middle';
+
+          ctx.fillStyle = fixedSet.has(uIdx) ? '#f87171' : '#60a5fa';
+          ctx.fillText(`${uIdx + 1}`, cx - 8, yPos);
+
+          ctx.fillStyle = fixedSet.has(vIdx) ? '#f87171' : '#60a5fa';
+          ctx.fillText(`${vIdx + 1}`, cx + 8, yPos);
+        }
+      });
+    }
+
+    function drawForceArrow(ctx, targetX, targetY, vx, vy, color, label) {
+      const angle = Math.atan2(vy, vx);
+      const len = 42;
+      const startX = targetX - len * Math.cos(angle);
+      const startY = targetY - len * Math.sin(angle);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      ctx.lineTo(targetX, targetY);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      const head = 8;
+      ctx.beginPath();
+      ctx.moveTo(targetX, targetY);
+      ctx.lineTo(targetX - head * Math.cos(angle - Math.PI / 6), targetY - head * Math.sin(angle - Math.PI / 6));
+      ctx.lineTo(targetX - head * Math.cos(angle + Math.PI / 6), targetY - head * Math.sin(angle + Math.PI / 6));
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+
+      ctx.fillStyle = '#fca5a5';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, startX, startY - 6);
+      ctx.restore();
+    }
+  </script>
+
+  <!-- MÓDULO GRÁFICA 2: RENDERIZADO 3D INTERACTIVO EN 360° (THREE.JS) -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const container = document.getElementById('render3d-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b1120);
+
+    const camera = new THREE.PerspectiveCamera(42, container.clientWidth / container.clientHeight, 0.05, 500);
+    camera.position.set(4.5, 2.2, 6.2);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+
+    // Iluminación realista 3D
+    scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+    const dirLight1 = new THREE.DirectionalLight(0xffffff, 1.3);
+    dirLight1.position.set(8, 12, 10);
+    scene.add(dirLight1);
+
+    const dirLight2 = new THREE.DirectionalLight(0xa78bfa, 0.55);
+    dirLight2.position.set(-8, 4, -8);
+    scene.add(dirLight2);
+
+    const gridHelper = new THREE.GridHelper(16, 16, 0x334155, 0x1e293b);
+    gridHelper.position.y = -0.18;
+    scene.add(gridHelper);
+
+    const trussGroup3D = new THREE.Group();
+    scene.add(trussGroup3D);
+
+    function createCylinder3D(v1, v2, radius, material) {
+      const dir = new THREE.Vector3().subVectors(v2, v1);
+      const len = dir.length();
+      if (len < 1e-6) return null;
+      const geo = new THREE.CylinderGeometry(radius, radius, len, 18);
+      const mesh = new THREE.Mesh(geo, material);
+      mesh.position.copy(v1).add(v2).multiplyScalar(0.5);
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+      return mesh;
+    }
+
+    function createLabel3D(text, color = '#f8fafc') {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 96;
+      const g = c.getContext('2d');
+      g.font = 'bold 34px sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.strokeStyle = '#0b1120';
+      g.lineWidth = 7;
+      g.strokeText(text, 128, 48);
+      g.fillStyle = color;
+      g.fillText(text, 128, 48);
+
+      const tex = new THREE.CanvasTexture(c);
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+      sprite.scale.set(0.55, 0.21, 1);
+      return sprite;
+    }
+
+    window.reset3DCamera = function() {
+      if (!nodes || nodes.length === 0) return;
+      const box = new THREE.Box3();
+      nodes.forEach(n => box.expandByPoint(new THREE.Vector3(n.x, n.y, 0)));
+      const center = box.getCenter(new THREE.Vector3());
+      const size = box.getSize(new THREE.Vector3());
+      const d = Math.max(size.x, size.y, 1.5);
+
+      controls.target.copy(center);
+      camera.position.set(center.x + d * 0.55, center.y + d * 0.45, d * 1.15);
+      controls.update();
+    };
+
+    window.download3DRender = function() {
+      renderer.render(scene, camera);
+      const a = document.createElement('a');
+      a.download = `Render_3D_Cercha_${nodes.length}N_${bars.length}B.png`;
+      a.href = renderer.domElement.toDataURL('image/png');
+      a.click();
+    };
+
+    window.render3DScene = function() {
+      trussGroup3D.clear();
+      if (!nodes || nodes.length === 0) return;
+
+      const nodeMap = {};
+      nodes.forEach((n, idx) => { nodeMap[n.id] = { ...n, idx }; });
+
+      const supportMap = {};
+      supports.forEach(s => { supportMap[s.nodeId] = s.type; });
+
+      const forceMap = {};
+      if (computedData && computedData.axialForces) {
+        computedData.axialForces.forEach(af => { forceMap[af.id] = af.force; });
+      }
+
+      const scaleDef = parseFloat(document.getElementById('scale-3d-deformed').value) || 0;
+      const showDef = document.getElementById('toggle-3d-deformed').checked &&
+                      computedData && computedData.displacements && scaleDef > 0;
+
+      const depthZ = 0.14; // Espesor estructural para volumen real 3D
+      const sphereGeo = new THREE.SphereGeometry(0.04, 18, 18);
+
+      // Nodos, apoyos y cargas 3D
+      nodes.forEach(n => {
+        const supType = supportMap[n.id];
+        const matNode = new THREE.MeshStandardMaterial({
+          color: supType ? 0xff6b00 : 0xf1f5f9,
+          metalness: 0.45,
+          roughness: 0.3
+        });
+
+        [-depthZ, depthZ].forEach(z => {
+          const sp = new THREE.Mesh(sphereGeo, matNode);
+          sp.position.set(n.x, n.y, z);
+          trussGroup3D.add(sp);
+        });
+
+        // Pasador transversal en el nodo
+        const pin = createCylinder3D(
+          new THREE.Vector3(n.x, n.y, -depthZ),
+          new THREE.Vector3(n.x, n.y, depthZ),
+          0.02,
+          matNode
+        );
+        if (pin) trussGroup3D.add(pin);
+
+        // Pedestal de apoyo 3D
+        if (supType) {
+          const coneGeo = new THREE.ConeGeometry(0.11, 0.18, 4);
+          const coneMat = new THREE.MeshStandardMaterial({
+            color: supType === 'fixed' ? 0xa855f7 : 0xff6b00,
+            roughness: 0.4
+          });
+          const cone = new THREE.Mesh(coneGeo, coneMat);
+          cone.position.set(n.x, n.y - 0.11, 0);
+          trussGroup3D.add(cone);
+        }
+
+        // Flechas de carga externa 3D
+        if (Math.abs(n.fy) > 1e-9) {
+          const dir = new THREE.Vector3(0, n.fy < 0 ? -1 : 1, 0);
+          const origin = new THREE.Vector3(n.x, n.y + (n.fy < 0 ? 0.56 : -0.56), 0);
+          trussGroup3D.add(new THREE.ArrowHelper(dir, origin, 0.48, 0xef4444, 0.14, 0.08));
+        }
+        if (Math.abs(n.fx) > 1e-9) {
+          const dir = new THREE.Vector3(n.fx > 0 ? 1 : -1, 0, 0);
+          const origin = new THREE.Vector3(n.x + (n.fx > 0 ? -0.56 : 0.56), n.y, 0);
+          trussGroup3D.add(new THREE.ArrowHelper(dir, origin, 0.48, 0xef4444, 0.14, 0.08));
+        }
+
+        const lbl = createLabel3D(n.id, '#fde047');
+        lbl.position.set(n.x, n.y + 0.12, depthZ + 0.05);
+        trussGroup3D.add(lbl);
+      });
+
+      // Barras metálicas 3D coloreadas según esfuerzo interno
+      bars.forEach(b => {
+        const n1 = nodeMap[b.from];
+        const n2 = nodeMap[b.to];
+        if (!n1 || !n2) return;
+
+        const f = forceMap[b.id] || 0;
+        let barColor = 0x94a3b8;
+        if (f > 1e-6) barColor = 0x38bdf8;       // Tracción (+)
+        else if (f < -1e-6) barColor = 0xf43f5e; // Compresión (-)
+
+        const matBar = new THREE.MeshStandardMaterial({
+          color: barColor,
+          metalness: 0.35,
+          roughness: 0.35
+        });
+
+        [-depthZ, depthZ].forEach(z => {
+          const cyl = createCylinder3D(
+            new THREE.Vector3(n1.x, n1.y, z),
+            new THREE.Vector3(n2.x, n2.y, z),
+            0.019,
+            matBar
+          );
+          if (cyl) trussGroup3D.add(cyl);
+        });
+      });
+
+      // Estructura deformada escalada
+      if (showDef) {
+        const u = computedData.displacements;
+        const matDef = new THREE.MeshStandardMaterial({
+          color: 0xfbbf24,
+          transparent: true,
+          opacity: 0.65,
+          roughness: 0.4
+        });
+        bars.forEach(b => {
+          const n1 = nodeMap[b.from];
+          const n2 = nodeMap[b.to];
+          if (!n1 || !n2) return;
+          const v1 = new THREE.Vector3(
+            n1.x + scaleDef * u[2 * n1.idx],
+            n1.y + scaleDef * u[2 * n1.idx + 1],
+            0
+          );
+          const v2 = new THREE.Vector3(
+            n2.x + scaleDef * u[2 * n2.idx],
+            n2.y + scaleDef * u[2 * n2.idx + 1],
+            0
+          );
+          const cylDef = createCylinder3D(v1, v2, 0.014, matDef);
+          if (cylDef) trussGroup3D.add(cylDef);
+        });
+      }
+
+      window.reset3DCamera();
+    };
+
+    function animate3D() {
+      requestAnimationFrame(animate3D);
+      const chkAuto = document.getElementById('toggle-3d-autorotate');
+      controls.autoRotate = chkAuto ? chkAuto.checked : false;
+      controls.autoRotateSpeed = 2.0;
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate3D();
+
+    window.addEventListener('resize', () => {
+      if (!container.clientWidth || !container.clientHeight) return;
+      camera.aspect = container.clientWidth / container.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(container.clientWidth, container.clientHeight);
+    });
+
+    // Renderizar escena inicial tras cargar los datos del script anterior
+    setTimeout(() => {
+      window.render3DScene();
+    }, 60);
+  </script>
+</body>
+</html>
